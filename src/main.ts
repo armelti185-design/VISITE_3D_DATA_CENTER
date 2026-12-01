@@ -52,19 +52,21 @@ let labelsVisible = true;
 let impactActive = false;
 let impactWithoutProtection = false;
 let impactProgress = 0;
+let lightningArcProgress = 0;
 let impactTween: gsap.core.Tween | undefined;
 let frame = 0;
 let lastPointer = { x: 0, y: 0 };
 let hasDragged = false;
 let infoAnchor: { x: number; y: number } | null = null;
-let groundSurface: THREE.Mesh;
 let buildingWalls: THREE.Mesh;
 let roof: THREE.Mesh;
-let arc: THREE.Line;
+let arc: THREE.Mesh;
+let arcGlow: THREE.Mesh;
 let pulse: THREE.Mesh;
 let pulseEast: THREE.Mesh;
 let lightningLight: THREE.PointLight;
 let lightningLightEast: THREE.PointLight;
+let cloudFlashLight: THREE.PointLight;
 let protectedWestPath: THREE.CurvePath<THREE.Vector3>;
 let protectedEastPath: THREE.CurvePath<THREE.Vector3>;
 let unprotectedPath: THREE.CurvePath<THREE.Vector3>;
@@ -76,6 +78,8 @@ let unprotectedBranchPath: THREE.CurvePath<THREE.Vector3>;
 let impactFlash: THREE.Mesh;
 let impactRing: THREE.Mesh;
 let labelRoot: HTMLDivElement;
+const stormClouds: { group: THREE.Group; x: number; y: number; speed: number; phase: number }[] = [];
+const cutawayElements = new Map<THREE.Object3D, boolean>();
 
 const colors = {
   building: 0xa5b4bb,
@@ -134,6 +138,19 @@ function addBox(
     boxMaterial.depthWrite = options.opacity > 0.5;
   }
   return addMesh(parent, new THREE.BoxGeometry(...size), boxMaterial, position, id);
+}
+
+function addCutawayBox(
+  parent: THREE.Object3D,
+  size: [number, number, number],
+  position: [number, number, number],
+  color: THREE.ColorRepresentation,
+  id?: string,
+  options: { opacity?: number; transparent?: boolean; roughness?: number; metalness?: number } = {},
+): THREE.Mesh {
+  const box = addBox(parent, size, position, color, id, options);
+  cutawayElements.set(box, box.visible);
+  return box;
 }
 
 function addLine(
@@ -202,8 +219,9 @@ function addCabinet(
 }
 
 function createGroundAndBuilding(): void {
+  cutawayElements.clear();
   const buildingLayer = layer('building');
-  groundSurface = addMesh(
+  const groundSurface = addMesh(
     buildingLayer,
     new THREE.PlaneGeometry(150, 150),
     new THREE.MeshStandardMaterial({ color: 0x667568, roughness: 0.98, metalness: 0, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide }),
@@ -224,6 +242,7 @@ function createGroundAndBuilding(): void {
     [15, 2, 10],
     'building',
   );
+  cutawayElements.set(buildingWalls, buildingWalls.visible);
   roof = addMesh(
     buildingLayer,
     new THREE.BoxGeometry(30, 0.12, 20),
@@ -231,35 +250,39 @@ function createGroundAndBuilding(): void {
     [15, 8.06, 10],
     'roof',
   );
-  addBox(buildingLayer, [30.8, 0.42, 0.42], [15, 8.28, 0.1], 0x71818a, 'building', { roughness: 0.48, metalness: 0.35 });
-  addBox(buildingLayer, [30.8, 0.42, 0.42], [15, 8.28, 19.9], 0x71818a, 'building', { roughness: 0.48, metalness: 0.35 });
-  addBox(buildingLayer, [0.42, 0.42, 20.4], [0.1, 8.28, 10], 0x71818a, 'building', { roughness: 0.48, metalness: 0.35 });
-  addBox(buildingLayer, [0.42, 0.42, 20.4], [29.9, 8.28, 10], 0x71818a, 'building', { roughness: 0.48, metalness: 0.35 });
+  cutawayElements.set(roof, roof.visible);
+  addCutawayBox(buildingLayer, [30.8, 0.42, 0.42], [15, 8.28, 0.1], 0x71818a, 'building', { roughness: 0.48, metalness: 0.35 });
+  addCutawayBox(buildingLayer, [30.8, 0.42, 0.42], [15, 8.28, 19.9], 0x71818a, 'building', { roughness: 0.48, metalness: 0.35 });
+  addCutawayBox(buildingLayer, [0.42, 0.42, 20.4], [0.1, 8.28, 10], 0x71818a, 'building', { roughness: 0.48, metalness: 0.35 });
+  addCutawayBox(buildingLayer, [0.42, 0.42, 20.4], [29.9, 8.28, 10], 0x71818a, 'building', { roughness: 0.48, metalness: 0.35 });
   const edges = new THREE.LineSegments(
     new THREE.EdgesGeometry(new THREE.BoxGeometry(30, 4, 20)),
     new THREE.LineBasicMaterial({ color: 0xd5e1e4, transparent: true, opacity: 0.48 }),
   );
   edges.position.set(15, 2, 10);
   buildingLayer.add(edges);
+  cutawayElements.set(edges, edges.visible);
 
   // Two balanced levels: 4 m ground floor and 4 m R+1.
   addBox(buildingLayer, [30, 0.12, 20], [15, 4.12, 10], 0xb7c1c3, 'reserve-office', { roughness: 0.78, metalness: 0.06 });
   addBox(buildingLayer, [30, 0.12, 20], [15, 4.18, 10], 0x71818a, 'reserve-office', { opacity: 0.12, roughness: 0.82 });
   addBox(buildingLayer, [30, 0.12, 2], [15, 4.24, 1], 0xcbd4d4, 'reserve-office', { roughness: 0.78, metalness: 0.06 });
   addBox(buildingLayer, [30, 0.12, 2], [15, 4.24, 19], 0xcbd4d4, 'reserve-office', { roughness: 0.78, metalness: 0.06 });
-  addMesh(
+  const upperStoreyWalls = addMesh(
     buildingLayer,
     new THREE.BoxGeometry(30, 3.88, 20),
     new THREE.MeshStandardMaterial({ color: 0x9fadb1, roughness: 0.82, metalness: 0.04, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }),
     [15, 6.12, 10],
     'reserve-office',
   );
+  cutawayElements.set(upperStoreyWalls, upperStoreyWalls.visible);
   const reserveEdges = new THREE.LineSegments(
     new THREE.EdgesGeometry(new THREE.BoxGeometry(30, 4, 20)),
     new THREE.LineBasicMaterial({ color: 0xd5e1e4, transparent: true, opacity: 0.52 }),
   );
   reserveEdges.position.set(15, 6.12, 10);
   buildingLayer.add(reserveEdges);
+  cutawayElements.set(reserveEdges, reserveEdges.visible);
 
   // Compact modern staircore: one narrow flight, one side landing and a 2 m hatch.
   const stairX = 5.0;
@@ -316,32 +339,34 @@ function createGroundAndBuilding(): void {
   // Modern envelope kept deliberately light: slim mullions frame the view without covering it.
   for (let panel = 0; panel <= 12; panel++) {
     const x = panel * 2.5;
-    addBox(buildingLayer, [0.09, 7.55, 0.055], [x, 4.0, -0.16], 0x93a4a7, 'building', { opacity: 0.48, transparent: true, roughness: 0.38, metalness: 0.38 });
-    addBox(buildingLayer, [0.09, 7.55, 0.055], [x, 4.0, 20.16], 0x93a4a7, 'building', { opacity: 0.48, transparent: true, roughness: 0.38, metalness: 0.38 });
+    addCutawayBox(buildingLayer, [0.09, 7.55, 0.055], [x, 4.0, -0.16], 0x93a4a7, 'building', { opacity: 0.48, transparent: true, roughness: 0.38, metalness: 0.38 });
+    addCutawayBox(buildingLayer, [0.09, 7.55, 0.055], [x, 4.0, 20.16], 0x93a4a7, 'building', { opacity: 0.48, transparent: true, roughness: 0.38, metalness: 0.38 });
   }
   for (const z of [0, 5, 10, 15, 20]) {
-    addBox(buildingLayer, [0.055, 7.55, 0.09], [-0.16, 4.0, z], 0x93a4a7, 'building', { opacity: 0.48, transparent: true, roughness: 0.38, metalness: 0.38 });
-    addBox(buildingLayer, [0.055, 7.55, 0.09], [30.16, 4.0, z], 0x93a4a7, 'building', { opacity: 0.48, transparent: true, roughness: 0.38, metalness: 0.38 });
+    addCutawayBox(buildingLayer, [0.055, 7.55, 0.09], [-0.16, 4.0, z], 0x93a4a7, 'building', { opacity: 0.48, transparent: true, roughness: 0.38, metalness: 0.38 });
+    addCutawayBox(buildingLayer, [0.055, 7.55, 0.09], [30.16, 4.0, z], 0x93a4a7, 'building', { opacity: 0.48, transparent: true, roughness: 0.38, metalness: 0.38 });
   }
-  addBox(buildingLayer, [30.0, 0.18, 0.18], [15, 4.02, -0.24], 0xced8d7, 'building', { roughness: 0.42, metalness: 0.42 });
-  addBox(buildingLayer, [30.0, 0.18, 0.18], [15, 4.02, 20.24], 0xced8d7, 'building', { roughness: 0.42, metalness: 0.42 });
+  addCutawayBox(buildingLayer, [30.0, 0.18, 0.18], [15, 4.02, -0.24], 0xced8d7, 'building', { roughness: 0.42, metalness: 0.42 });
+  addCutawayBox(buildingLayer, [30.0, 0.18, 0.18], [15, 4.02, 20.24], 0xced8d7, 'building', { roughness: 0.42, metalness: 0.42 });
 
-  addBox(buildingLayer, [30, 4, 0.16], [15, 2, 0.08], 0xa9b4b7, 'building', { opacity: 0.82, transparent: true, roughness: 0.8 });
-  addBox(buildingLayer, [30, 4, 0.16], [15, 6.12, 0.08], 0xa9b4b7, 'building', { opacity: 0.82, transparent: true, roughness: 0.8 });
-  addBox(buildingLayer, [5.0, 4.0, 8.0], [-2.5, 2.0, 12.0], 0x91a0a5, 'building', { opacity: 0.76, transparent: true, roughness: 0.82 });
-  addBox(buildingLayer, [7.0, 4.0, 6.0], [33.5, 2.0, 14.0], 0x9ca9ac, 'building', { opacity: 0.76, transparent: true, roughness: 0.82 });
-  addBox(buildingLayer, [30, 0.16, 0.16], [15, 4.06, 20.08], 0x68777d, 'building', { roughness: 0.82 });
-  addBox(buildingLayer, [3.42, 3.32, 0.10], [15, 1.72, 20.12], 0x26343b, 'building', { roughness: 0.62, metalness: 0.38 });
-  addBox(buildingLayer, [2.72, 3.02, 0.12], [15, 1.66, 20.23], 0xb7c1c3, 'building', { roughness: 0.32, metalness: 0.48 });
-  addBox(buildingLayer, [1.24, 2.72, 0.055], [14.68, 1.62, 20.32], 0x31515f, 'building', { roughness: 0.22, metalness: 0.42 });
-  addBox(buildingLayer, [1.24, 2.72, 0.055], [15.92, 1.62, 20.32], 0x31515f, 'building', { roughness: 0.22, metalness: 0.42 });
-  addBox(buildingLayer, [1.05, 1.12, 0.025], [14.68, 2.16, 20.36], 0x98c0cd, 'building', { roughness: 0.12, metalness: 0.15, transparent: true, opacity: 0.72 });
-  addBox(buildingLayer, [1.05, 1.12, 0.025], [15.92, 2.16, 20.36], 0x98c0cd, 'building', { roughness: 0.12, metalness: 0.15, transparent: true, opacity: 0.72 });
-  addMesh(buildingLayer, new THREE.SphereGeometry(0.055, 12, 8), material(0xcbd4d4, 0.22, 0.72), [15.42, 1.45, 20.39], 'building');
-  addMesh(buildingLayer, new THREE.SphereGeometry(0.055, 12, 8), material(0xcbd4d4, 0.22, 0.72), [15.18, 1.45, 20.39], 'building');
-  addBox(buildingLayer, [3.8, 0.16, 0.85], [15, 3.43, 20.52], 0x5f737b, 'building', { roughness: 0.45, metalness: 0.38 });
-  addBox(buildingLayer, [3.35, 0.12, 0.8], [15, 0.10, 20.58], 0x7b898c, 'building', { roughness: 0.82, metalness: 0.08 });
-  addBox(buildingLayer, [2.55, 0.12, 0.22], [15, 3.32, 20.68], 0xeab308, 'building', { roughness: 0.5, metalness: 0.15 });
+  addCutawayBox(buildingLayer, [30, 4, 0.16], [15, 2, 0.08], 0xa9b4b7, 'building', { opacity: 0.82, transparent: true, roughness: 0.8 });
+  addCutawayBox(buildingLayer, [30, 4, 0.16], [15, 6.12, 0.08], 0xa9b4b7, 'building', { opacity: 0.82, transparent: true, roughness: 0.8 });
+  addCutawayBox(buildingLayer, [5.0, 4.0, 8.0], [-2.5, 2.0, 12.0], 0x91a0a5, 'building', { opacity: 0.76, transparent: true, roughness: 0.82 });
+  addCutawayBox(buildingLayer, [7.0, 4.0, 6.0], [33.5, 2.0, 14.0], 0x9ca9ac, 'building', { opacity: 0.76, transparent: true, roughness: 0.82 });
+  addCutawayBox(buildingLayer, [30, 0.16, 0.16], [15, 4.06, 20.08], 0x68777d, 'building', { roughness: 0.82 });
+  addCutawayBox(buildingLayer, [3.42, 3.32, 0.10], [15, 1.72, 20.12], 0x26343b, 'building', { roughness: 0.62, metalness: 0.38 });
+  addCutawayBox(buildingLayer, [2.72, 3.02, 0.12], [15, 1.66, 20.23], 0xb7c1c3, 'building', { roughness: 0.32, metalness: 0.48 });
+  addCutawayBox(buildingLayer, [1.24, 2.72, 0.055], [14.68, 1.62, 20.32], 0x31515f, 'building', { roughness: 0.22, metalness: 0.42 });
+  addCutawayBox(buildingLayer, [1.24, 2.72, 0.055], [15.92, 1.62, 20.32], 0x31515f, 'building', { roughness: 0.22, metalness: 0.42 });
+  addCutawayBox(buildingLayer, [1.05, 1.12, 0.025], [14.68, 2.16, 20.36], 0x98c0cd, 'building', { roughness: 0.12, metalness: 0.15, transparent: true, opacity: 0.72 });
+  addCutawayBox(buildingLayer, [1.05, 1.12, 0.025], [15.92, 2.16, 20.36], 0x98c0cd, 'building', { roughness: 0.12, metalness: 0.15, transparent: true, opacity: 0.72 });
+  const leftDoorHandle = addMesh(buildingLayer, new THREE.SphereGeometry(0.055, 12, 8), material(0xcbd4d4, 0.22, 0.72), [15.42, 1.45, 20.39], 'building');
+  cutawayElements.set(leftDoorHandle, leftDoorHandle.visible);
+  const rightDoorHandle = addMesh(buildingLayer, new THREE.SphereGeometry(0.055, 12, 8), material(0xcbd4d4, 0.22, 0.72), [15.18, 1.45, 20.39], 'building');
+  cutawayElements.set(rightDoorHandle, rightDoorHandle.visible);
+  addCutawayBox(buildingLayer, [3.8, 0.16, 0.85], [15, 3.43, 20.52], 0x5f737b, 'building', { roughness: 0.45, metalness: 0.38 });
+  addCutawayBox(buildingLayer, [3.35, 0.12, 0.8], [15, 0.10, 20.58], 0x7b898c, 'building', { roughness: 0.82, metalness: 0.08 });
+  addCutawayBox(buildingLayer, [2.55, 0.12, 0.22], [15, 3.32, 20.68], 0xeab308, 'building', { roughness: 0.5, metalness: 0.15 });
   addLabel('building', 'ENTRÉE PRINCIPALE', new THREE.Vector3(15, 4.05, 20.15));
 
   // Exterior entrance markers. Each marker uses the existing itemId / info-card pattern.
@@ -871,41 +896,138 @@ function makeRoute(points: THREE.Vector3[]): THREE.CurvePath<THREE.Vector3> {
 function createRouteTrace(parent: THREE.Object3D, route: THREE.CurvePath<THREE.Vector3>, color: number): THREE.Line {
   const geometry = new THREE.BufferGeometry().setFromPoints(route.getPoints(240));
   geometry.setDrawRange(0, 0);
-  const trace = new THREE.Line(geometry, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.95, depthWrite: false }));
+  const trace = new THREE.Line(geometry, new THREE.LineBasicMaterial({
+    color,
+    transparent: true,
+    opacity: 0.95,
+    depthTest: false,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+  }));
   trace.visible = false;
-  trace.renderOrder = 3;
+  trace.renderOrder = 5;
   parent.add(trace);
   return trace;
 }
 
-function setLightningArc(target: THREE.Vector3): void {
-  const top = new THREE.Vector3(15, 24, 10);
-  const arcPoints: THREE.Vector3[] = [];
-  for (let index = 0; index <= 10; index++) {
-    const progress = index / 10;
-    const jitterX = index === 0 || index === 10 ? 0 : (Math.random() - 0.5) * 2.2;
-    const jitterZ = index === 0 || index === 10 ? 0 : (Math.random() - 0.5) * 2.2;
-    arcPoints.push(new THREE.Vector3(
+function createStormClouds(): void {
+  const cloudGeometry = new THREE.SphereGeometry(1, 20, 14);
+  const cloudVertices = cloudGeometry.getAttribute('position');
+  for (let index = 0; index < cloudVertices.count; index++) {
+    const direction = new THREE.Vector3().fromBufferAttribute(cloudVertices, index).normalize();
+    const variation = Math.sin(direction.x * 7.3 + direction.z * 4.9) * 0.07
+      + Math.sin(direction.y * 9.1 + direction.x * 3.7) * 0.045;
+    direction.multiplyScalar(1 + variation);
+    cloudVertices.setXYZ(index, direction.x, direction.y, direction.z);
+  }
+  cloudVertices.needsUpdate = true;
+  cloudGeometry.computeVertexNormals();
+  const cloudMaterials = [
+    new THREE.MeshStandardMaterial({ color: 0x45535d, roughness: 1, metalness: 0, emissive: 0x111a20, emissiveIntensity: 0.2 }),
+    new THREE.MeshStandardMaterial({ color: 0x35434d, roughness: 1, metalness: 0, emissive: 0x0d151b, emissiveIntensity: 0.18 }),
+  ];
+  const formations = [
+    {
+      center: [15, 25, 10],
+      puffs: [
+        [-10, 0, 0, 4.2, 1.8, 3.2], [-6, 0.8, 1, 4.4, 2.2, 3.8],
+        [-2, 1.4, 0, 4.8, 2.5, 4.2], [3, 0.7, 1, 5, 2.1, 4],
+        [8, 0, 0, 4.6, 1.9, 3.7], [-5, -1.1, -2, 4.8, 1.5, 3.4],
+        [1, -1.2, -2, 5.2, 1.6, 3.8], [7, -1, -1, 4.4, 1.5, 3.2],
+      ],
+      speed: 0.13,
+    },
+    {
+      center: [-5, 23, -7],
+      puffs: [
+        [-4, 0, 0, 4.5, 1.7, 3.5], [0, 0.8, 1, 4.6, 2, 3.7],
+        [4, 0, 0, 4.2, 1.7, 3.4], [0, -0.8, -1, 5, 1.5, 3.8],
+      ],
+      speed: 0.09,
+    },
+    {
+      center: [37, 24, 19],
+      puffs: [
+        [-4, 0, 0, 4.4, 1.8, 3.4], [0, 0.8, 1, 4.8, 2.1, 3.8],
+        [4, 0, 0, 4.2, 1.7, 3.3], [0, -0.8, -1, 5, 1.5, 3.8],
+      ],
+      speed: 0.11,
+    },
+  ];
+
+  formations.forEach((formation, index) => {
+    const group = new THREE.Group();
+    group.position.set(...formation.center as [number, number, number]);
+    formation.puffs.forEach(([x, y, z, scaleX, scaleY, scaleZ], puffIndex) => {
+      const puff = new THREE.Mesh(cloudGeometry, cloudMaterials[(puffIndex + index) % cloudMaterials.length]);
+      puff.position.set(x, y, z);
+      puff.scale.set(scaleX, scaleY, scaleZ);
+      puff.castShadow = false;
+      puff.receiveShadow = false;
+      group.add(puff);
+    });
+    scene.add(group);
+    stormClouds.push({
+      group,
+      x: group.position.x,
+      y: group.position.y,
+      speed: formation.speed,
+      phase: index * 1.7,
+    });
+  });
+}
+
+function createLightningBoltGeometry(target: THREE.Vector3, radius: number): THREE.TubeGeometry {
+  const top = new THREE.Vector3(15, 29.2, 10);
+  const points: THREE.Vector3[] = [];
+  const segments = 28;
+  const seed = target.x * 0.23 + target.y * 3.17 + target.z * 0.73;
+  for (let index = 0; index <= segments; index++) {
+    const progress = index / segments;
+    const jitterX = index === 0 || index === segments ? 0 : Math.sin(index * 12.9898 + seed) * 1.35;
+    const jitterZ = index === 0 || index === segments ? 0 : Math.sin(index * 78.233 + seed + 2.4) * 1.35;
+    points.push(new THREE.Vector3(
       THREE.MathUtils.lerp(top.x, target.x, progress) + jitterX,
       THREE.MathUtils.lerp(top.y, target.y, progress),
       THREE.MathUtils.lerp(top.z, target.z, progress) + jitterZ,
     ));
   }
+  const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal');
+  return new THREE.TubeGeometry(curve, segments, radius, 5, false);
+}
+
+function setLightningArc(target: THREE.Vector3): void {
   arc.geometry.dispose();
-  arc.geometry = new THREE.BufferGeometry().setFromPoints(arcPoints);
+  arc.geometry = createLightningBoltGeometry(target, 0.065);
+  arcGlow.geometry.dispose();
+  arcGlow.geometry = createLightningBoltGeometry(target, 0.19);
+  arc.geometry.setDrawRange(0, 0);
+  arcGlow.geometry.setDrawRange(0, 0);
 }
 
 function createLightning(): void {
   const group = new THREE.Group();
   group.name = 'simulation-foudre';
   scene.add(group);
-  arc = new THREE.Line(
-    new THREE.BufferGeometry(),
-    new THREE.LineBasicMaterial({ color: 0xd8efff, linewidth: 2, transparent: true, opacity: 0 }),
+  const boltTarget = new THREE.Vector3(15, 13, 10);
+  arc = new THREE.Mesh(
+    createLightningBoltGeometry(boltTarget, 0.065),
+    new THREE.MeshBasicMaterial({ color: 0xe7f5ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
+  );
+  arcGlow = new THREE.Mesh(
+    createLightningBoltGeometry(boltTarget, 0.19),
+    new THREE.MeshBasicMaterial({ color: 0x83c8ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
   );
   setLightningArc(new THREE.Vector3(15, 13, 10));
   group.add(arc);
-  pulse = addMesh(group, new THREE.SphereGeometry(0.2, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffc15c }), [15, 13, 10]);
+  group.add(arcGlow);
+  pulse = addMesh(group, new THREE.SphereGeometry(0.2, 12, 8), new THREE.MeshBasicMaterial({
+    color: 0xffc15c,
+    depthTest: false,
+    toneMapped: false,
+  }), [15, 13, 10]);
+  pulse.renderOrder = 6;
   pulse.visible = false;
   pulseEast = pulse.clone();
   pulseEast.visible = false;
@@ -916,6 +1038,9 @@ function createLightning(): void {
   lightningLightEast = new THREE.PointLight(0xb9dcff, 0, 34, 2);
   lightningLightEast.position.set(15, 20, 10);
   group.add(lightningLightEast);
+  cloudFlashLight = new THREE.PointLight(0xd9edff, 0, 48, 1.4);
+  cloudFlashLight.position.set(15, 27.5, 10);
+  group.add(cloudFlashLight);
 
   protectedWestPath = makeRoute([
     new THREE.Vector3(15, 13, 10),
@@ -957,9 +1082,28 @@ function createLightning(): void {
   unprotectedTrace = createRouteTrace(group, unprotectedPath, 0xff765f);
   unprotectedBranchTrace = createRouteTrace(group, unprotectedBranchPath, 0xff9a67);
 
-  impactFlash = addMesh(group, new THREE.SphereGeometry(0.65, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 }), [15, 8.08, 10]);
+  impactFlash = addMesh(group, new THREE.SphereGeometry(0.65, 16, 12), new THREE.MeshBasicMaterial({
+    color: 0xff6847,
+    transparent: true,
+    opacity: 0,
+    depthTest: false,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+  }), [15, 8.3, 10]);
+  impactFlash.renderOrder = 7;
   impactFlash.visible = false;
-  impactRing = addMesh(group, new THREE.RingGeometry(0.35, 0.48, 32), new THREE.MeshBasicMaterial({ color: 0xffaa55, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }), [15, 8.18, 10]);
+  impactRing = addMesh(group, new THREE.RingGeometry(0.35, 0.48, 32), new THREE.MeshBasicMaterial({
+    color: 0xffaa55,
+    transparent: true,
+    opacity: 0,
+    side: THREE.DoubleSide,
+    depthTest: false,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+  }), [15, 8.22, 10]);
+  impactRing.renderOrder = 7;
   impactRing.rotation.x = -Math.PI / 2;
   impactRing.visible = false;
 }
@@ -1012,7 +1156,20 @@ function animate(): void {
   timer.update();
   const delta = Math.min(timer.getDelta(), 0.05);
   controls.update();
+  const elapsed = timer.getElapsed();
+  stormClouds.forEach(({ group, x, y, speed, phase }) => {
+    group.position.x = x + Math.sin(elapsed * speed + phase) * 1.5;
+    group.position.y = y + Math.sin(elapsed * speed * 0.8 + phase) * 0.18;
+  });
   if (impactActive) {
+    const boltSegments = 28;
+    const completedBoltSegments = Math.floor(lightningArcProgress * boltSegments);
+    const boltDrawCount = completedBoltSegments * 5 * 6;
+    arc.geometry.setDrawRange(0, boltDrawCount);
+    arcGlow.geometry.setDrawRange(0, boltDrawCount);
+    cloudFlashLight.intensity = lightningArcProgress > 0 && lightningArcProgress < 1
+      ? Math.sin(Math.PI * lightningArcProgress) * 22
+      : 0;
     const progress = Math.min(impactProgress, 1);
     const activeRoutes = impactWithoutProtection
       ? [{ path: unprotectedPath, trace: unprotectedTrace, pulse }]
@@ -1172,6 +1329,7 @@ function triggerLightning(): void {
   setLightningArc(impactWithoutProtection
     ? new THREE.Vector3(15, 8.08, 10)
     : new THREE.Vector3(15, 13, 10));
+  lightningArcProgress = 0;
   pulse.visible = true;
   pulseEast.visible = !impactWithoutProtection;
   if (impactWithoutProtection) {
@@ -1183,8 +1341,17 @@ function triggerLightning(): void {
     (impactRing.material as THREE.MeshBasicMaterial).opacity = 0.72;
   }
   arc.visible = true;
-  const arcMaterial = arc.material as THREE.LineBasicMaterial;
+  arcGlow.visible = true;
+  const arcMaterial = arc.material as THREE.MeshBasicMaterial;
+  const arcGlowMaterial = arcGlow.material as THREE.MeshBasicMaterial;
   gsap.killTweensOf(arcMaterial);
+  gsap.killTweensOf(arcGlowMaterial);
+  gsap.to({ value: 0 }, {
+    value: 1,
+    duration: 0.14,
+    ease: 'power2.in',
+    onUpdate: function () { lightningArcProgress = this.targets()[0].value as number; },
+  });
   gsap.fromTo(arcMaterial, { opacity: 0 }, {
     opacity: 1,
     duration: 0.055,
@@ -1195,6 +1362,18 @@ function triggerLightning(): void {
       delay: 0.1,
       duration: 0.12,
       onComplete: () => { arc.visible = false; },
+    }),
+  });
+  gsap.fromTo(arcGlowMaterial, { opacity: 0 }, {
+    opacity: 0.42,
+    duration: 0.055,
+    repeat: 3,
+    yoyo: true,
+    onComplete: () => gsap.to(arcGlowMaterial, {
+      opacity: 0,
+      delay: 0.1,
+      duration: 0.12,
+      onComplete: () => { arcGlow.visible = false; },
     }),
   });
   impactProgress = 0;
@@ -1213,6 +1392,7 @@ function triggerLightning(): void {
       impactRing.visible = false;
       lightningLight.intensity = 0;
       lightningLightEast.intensity = 0;
+      cloudFlashLight.intensity = 0;
       traces.forEach((trace) => {
         const traceMaterial = trace.material as THREE.LineBasicMaterial;
         gsap.to(traceMaterial, {
@@ -1281,9 +1461,10 @@ function wireInterface(): void {
     cutaway = !cutaway;
     const button = event.currentTarget as HTMLButtonElement;
     button.classList.toggle('active', cutaway);
-    groundSurface.visible = !cutaway;
-    (buildingWalls.material as THREE.MeshStandardMaterial).opacity = cutaway ? 0.035 : 0.13;
-    (roof.material as THREE.MeshStandardMaterial).opacity = cutaway ? 0.08 : 0.24;
+    button.setAttribute('aria-pressed', String(cutaway));
+    cutawayElements.forEach((initiallyVisible, element) => {
+      element.visible = cutaway ? false : initiallyVisible;
+    });
   });
   $('#lightning').addEventListener('click', triggerLightning);
   $('#close-info').addEventListener('click', () => $('#info-card').classList.remove('visible'));
@@ -1390,6 +1571,7 @@ async function initialize(): Promise<void> {
   createExternalProtection();
   createEarthSystem();
   createElectricalNetwork();
+  createStormClouds();
   createLightning();
   wireInterface();
   const compactLayout = window.matchMedia('(max-width: 980px)');
@@ -1423,7 +1605,7 @@ initialize().catch((error: unknown) => {
   loadingLabel.textContent = 'Erreur au chargement · ouvrir fallback.html';
   progress.style.width = '100%';
   const link = document.createElement('a');
-  link.href = '/fallback.html';
+  link.href = './fallback.html';
   link.textContent = 'Ouvrir la fiche de secours';
   link.style.cssText = 'display:block;margin-top:16px;color:#f0c953;font:12px sans-serif';
   $('.loading-card').append(link);

@@ -23,7 +23,15 @@ npm run preview
 
 ## Publier
 
-`npm run build` produit le site statique dans `dist/`. Il est prêt pour Netlify (commande de build `npm run build`, dossier de publication `dist`) ou GitHub Pages. Pour un dépôt GitHub Pages servi sous un sous-chemin, définir `base` dans `vite.config.ts` avant le build.
+`npm run build` produit le site statique dans `dist/`. Pour publier sur GitHub Pages :
+
+1. Dans les paramètres du dépôt, ouvrir **Settings → Pages** et choisir **GitHub Actions** comme source de déploiement.
+2. Envoyer un commit sur `main` (ou lancer manuellement **Deploy to GitHub Pages** depuis l'onglet **Actions**).
+3. Une fois le workflow terminé, ouvrir l'URL affichée dans le job de déploiement. Pour ce dépôt, elle sera `https://armelti185-design.github.io/VISITE_3D_DATA_CENTER/`.
+
+Le workflow `.github/workflows/deploy.yml` installe les dépendances, construit le site et publie `dist/`. La base relative de `vite.config.ts` permet de servir les ressources depuis le sous-chemin GitHub Pages.
+
+Pour Netlify, utiliser la commande de build `npm run build` et le dossier de publication `dist`.
 
 ## Utilisation
 
