@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#101820" />
+    <meta name="description" content="Visite 3D interactive d'un data center et de sa protection contre la foudre." />
+    <title>Visite 3D — Data center & protection foudre</title>
+  </head>
+  <body>
+    <div id="loading" class="loading-screen" role="status" aria-live="polite">
+      <div class="loading-card">
+        <div class="brand-mark">DC<span> / </span>01</div>
+        <p>Préparation de la visite 3D</p>
+        <div class="progress-track"><div id="progress" class="progress-fill"></div></div>
+        <small id="loading-label">Chargement des données…</small>
+      </div>
+    </div>
+    <main class="app-shell">
+      <header class="topbar">
+        <a class="wordmark" href="#" aria-label="Accueil">
+          <span class="brand-mark">DC<span> / </span>01</span>
+          <span class="brand-copy"><strong>DATA CENTER</strong><small>Protection contre la foudre</small></span>
+        </a>
+        <div class="topbar-status"><span class="status-dot"></span> VISITE TECHNIQUE <span class="status-divider">•</span> 1 UNITÉ = 1 M</div>
+        <div class="topbar-actions">
+          <button id="toggle-sidebar" class="icon-button selected" type="button" title="Masquer la barre latérale" aria-label="Masquer la barre latérale" aria-controls="sidebar" aria-expanded="true">☰</button>
+          <a class="credits-link" href="#credits" aria-haspopup="dialog">Crédits</a>
+          <div class="quality-control">
+          <label for="quality">Qualité</label>
+          <select id="quality" aria-label="Qualité graphique">
+            <option value="sd">SD · Mobile</option><option value="md" selected>MD · Équilibrée</option><option value="hd">HD · Élevée</option>
+          </select>
+          </div>
+        </div>
+      </header>
+      <section class="workspace">
+        <aside id="sidebar" class="sidebar">
+          <div class="sidebar-heading"><span class="eyebrow">EXPLORATION</span><h1>Architecture<br />& sécurité</h1></div>
+          <section class="control-section">
+            <div class="section-title"><span>01</span><h2>Parcours guidé</h2></div>
+            <div id="steps" class="steps-list">
+              <button class="step-button active" data-step="0"><span>01</span><span>Vue d'ensemble</span><i>↗</i></button>
+              <button class="step-button" data-step="1"><span>02</span><span>Poste HTA / BT</span><i>↗</i></button>
+              <button class="step-button" data-step="2"><span>03</span><span>Toiture & PDA</span><i>↗</i></button>
+              <button class="step-button" data-step="3"><span>04</span><span>Descentes & terre</span><i>↗</i></button>
+              <button class="step-button" data-step="4"><span>05</span><span>TGBT & Type 1</span><i>↗</i></button>
+              <button class="step-button" data-step="5"><span>06</span><span>ASI & Type 2</span><i>↗</i></button>
+              <button class="step-button" data-step="6"><span>07</span><span>Salle serveurs & Type 3</span><i>↗</i></button>
+              <button class="step-button" data-step="7"><span>08</span><span>Signaux & données</span><i>↗</i></button>
+            </div>
+          </section>
+          <section class="control-section layers-section">
+            <div class="section-title"><span>02</span><h2>Couches visibles</h2></div>
+            <div class="layer-list">
+              <label class="layer-toggle"><input type="checkbox" data-layer="building" checked /><span class="layer-swatch swatch-building"></span><span>Bâtiment & mobilier</span></label>
+              <label class="layer-toggle"><input type="checkbox" data-layer="external" checked /><span class="layer-swatch swatch-external"></span><span>Protection extérieure</span></label>
+              <label class="layer-toggle"><input type="checkbox" data-layer="earth" checked /><span class="layer-swatch swatch-earth"></span><span>Prise de terre</span></label>
+              <label class="layer-toggle"><input type="checkbox" data-layer="electrical" checked /><span class="layer-swatch swatch-electrical"></span><span>Électricité</span></label>
+              <label class="layer-toggle"><input type="checkbox" data-layer="surge" checked /><span class="layer-swatch swatch-surge"></span><span>Parafoudres</span></label>
+              <label class="layer-toggle"><input type="checkbox" data-layer="hvac" checked /><span class="layer-swatch swatch-hvac"></span><span>Climatisation</span></label>
+              <label class="layer-toggle"><input type="checkbox" data-layer="cables" checked /><span class="layer-swatch swatch-cables"></span><span>Câbles & données</span></label>
+              <label class="layer-toggle"><input type="checkbox" data-layer="cone" /><span class="layer-swatch swatch-cone"></span><span>Cône de protection</span></label>
+            </div>
+            <button id="cutaway" class="secondary-button"><span class="button-icon">◫</span> Mode coupe du bâtiment <span class="switch-indicator"></span></button>
+          </section>
+          <div class="sidebar-footer"><span>NF C 17-102 · Niveau I</span><span>TN-S · R terre 5,95 Ω</span></div>
+        </aside>
+        <section class="scene-column" aria-label="Scène 3D interactive">
+          <div id="scene-container" class="scene-container"></div>
+          <div class="scene-vignette"></div>
+          <div class="scene-tools">
+            <button id="reset-view" class="icon-button" title="Réinitialiser la vue" aria-label="Réinitialiser la vue">⌂</button>
+            <button id="toggle-labels" class="icon-button selected" title="Afficher ou masquer les repères" aria-label="Afficher ou masquer les repères">⊹</button>
+          </div>
+          <div class="scene-legend"><span><i class="legend-dot dot-red"></i> Foudre</span><span><i class="legend-dot dot-brown"></i> Terre</span><span><i class="legend-dot dot-blue"></i> Énergie</span><span><i class="legend-dot dot-yellow"></i> Surtension</span></div>
+          <div id="scene-labels" class="scene-labels"></div>
+          <div class="info-card" id="info-card" aria-live="polite" aria-labelledby="info-title">
+            <button id="close-info" class="close-button" aria-label="Fermer">×</button>
+            <span class="eyebrow">NOM</span><h3 id="info-title"></h3><p><strong>Rôle : </strong><span id="info-description"></span></p><div id="info-values" class="info-values"></div>
+          </div>
+          <div class="simulation-bar">
+            <div class="simulation-copy"><span class="simulation-icon">ϟ</span><div><strong>Simulation d'impact foudre</strong><small id="simulation-status">Impact capté par le PDA · Niveau de protection I</small></div></div>
+            <label class="compare-toggle"><input id="unprotected" type="checkbox" /><span class="toggle-track"></span><span>Sans protection</span></label>
+            <button id="lightning" class="primary-button"><span>ϟ</span> Simuler un impact</button>
+          </div>
+        </section>
+      </section>
+    </main>
+    <dialog id="credits-modal" class="credits-modal" aria-labelledby="credits-title">
+      <button id="close-credits" class="close-button" type="button" aria-label="Fermer les crédits">×</button>
+      <span class="eyebrow">RESSOURCES & LICENCES</span>
+      <h2 id="credits-title">Crédits</h2>
+      <div class="credits-table" role="table" aria-label="Crédits des actifs">
+        <div class="credits-row credits-head" role="row"><strong role="columnheader">Actif</strong><strong role="columnheader">Auteur / source</strong><strong role="columnheader">Licence</strong></div>
+        <div class="credits-row" role="row"><span>Éléments procéduraux</span><span>Projet Visite 3D Data Center</span><span>Création originale</span></div>
+        <div class="credits-row" role="row"><span>Exterior Aircon Unit</span><span><a href="https://polyhaven.com/a/exterior_aircon_unit" target="_blank" rel="noreferrer">Monsta3D · Poly Haven</a></span><span>CC0 1.0</span></div>
+        <div class="credits-row" role="row"><span>Matériaux & éclairage procéduraux</span><span>Projet Visite 3D Data Center</span><span>Création originale</span></div>
+      </div>
+      <p class="credits-note">Les représentations de protection contre la foudre sont pédagogiques et ne constituent pas des documents normatifs.</p>
+    </dialog>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
